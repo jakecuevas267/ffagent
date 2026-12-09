@@ -78,3 +78,29 @@ def test_validate_trades_only_known_offers():
                                     TradeAdvice(offer_id="o2", action="skip", message="", principle="p", rationale="r")])
     ok, rejected = validate_trades(out, {"o1", "o2"}, 3)
     assert [a.offer_id for a in ok] == ["o1"] and rejected == ["x: not an offer on the list"]
+
+
+def test_validate_lineup_only_known_slots_and_the_two_ids():
+    from ffagent.llm.advise import LineupAdvice, LineupAdviceOut, validate_lineup
+    out = LineupAdviceOut(decisions=[
+        LineupAdvice(slot="FLEX", start_id="b", principle="p", rationale="r"),
+        LineupAdvice(slot="FLEX", start_id="a", principle="p", rationale="dup slot"),
+        LineupAdvice(slot="RB", start_id="zzz", principle="p", rationale="r"),
+        LineupAdvice(slot="K", start_id="a", principle="p", rationale="r"),
+    ])
+    ok, rejected = validate_lineup(out, {"FLEX": {"a", "b"}, "RB": {"c", "d"}})
+    assert [(d.slot, d.start_id) for d in ok] == [("FLEX", "b")]
+    assert rejected == ["RB: zzz is not one of the two options", "K: not a close call"]
+
+
+def test_lineup_adviser_passes_playbook_and_choices_and_survives_failure():
+    from ffagent.llm.advise import LineupAdvice, LineupAdviceOut, LineupAdviser
+    llm = FakeLLM(LineupAdviceOut(decisions=[LineupAdvice(slot="FLEX", start_id="b", principle="WR over TE", rationale="x")], notes=["check Sunday"]))
+    adv = LineupAdviser(llm, "fake", playbook="- WR over TE")
+    choices = [{"slot": "FLEX", "current_id": "a", "margin_ppg": 1.2, "projection_pick": {"id": "a"}, "alternative": {"id": "b"}}]
+    r = adv.advise({"format": "redraft"}, [], choices, [{"verdict": "rejected", "note": "ride Daniels"}])
+    assert r.error is None and r.decisions[0].start_id == "b" and r.notes == ["check Sunday"]
+    system, human = llm.messages
+    assert "WR over TE" in system[1] and "ride Daniels" in human[1] and '"margin_ppg": 1.2' in human[1]
+    assert "rate" in LineupAdviser(FakeLLM(RuntimeError("rate limited")), "m").advise({}, [], choices, []).error
+    assert LineupAdviser(None).advise({}, [], choices, []).error == "advise node off"

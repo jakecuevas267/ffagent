@@ -131,10 +131,16 @@ def build_demo_deps(config: Config, providers: dict[str, object], store=None, ro
         expert = FantasyAPISource(expert_client, lambda ref, p=p: PlayerIndex(p.players()))
         deps[plat] = LineupDeps(p, ProjectionGateway(default, expert, name), lambda s, w: sched, store=store,
                                 values=ValueGateway(default, expert, name), trends=trends, nfl=nfl, stats=stats,
-                                adviser=_adviser(config))
+                                adviser=_adviser(config), lineup_adviser=_lineup_adviser(config), lineup_rules=config.lineup)
     return deps
 
 
 def _adviser(config: Config):
     from ffagent.cli import build_adviser
     return build_adviser(config, "waivers")
+
+
+def _lineup_adviser(config: Config):
+    from ffagent.cli import build_adviser
+    from ffagent.llm.advise import LineupAdviser
+    return build_adviser(config, "lineup", LineupAdviser)

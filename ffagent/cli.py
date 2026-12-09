@@ -91,18 +91,19 @@ def cmd_leagues(config: Config, args) -> int:
     return 0
 
 
-def build_adviser(config: Config, playbook_name: str):
-    """The LLM advise node, or a disabled one when turned off or unconfigured."""
+def build_adviser(config: Config, playbook_name: str, cls=None):
+    """The LLM advise node for one playbook (waivers by default), or a disabled one when turned off or unconfigured."""
     from ffagent.llm.advise import Adviser, load_playbook
 
+    cls = cls or Adviser
     if not config.llm.enabled or os.environ.get("FFAGENT_NO_LLM"):
-        return Adviser(None)
+        return cls(None)
     playbook = load_playbook(config.playbook_dir, playbook_name)
     try:
-        return Adviser.from_config(config.llm.model, playbook, config.llm.temperature)
+        return cls.from_config(config.llm.model, playbook, config.llm.temperature)
     except Exception as e:  # noqa: BLE001 - missing key or provider package: run without the node
         print(f"advise node off ({type(e).__name__}: {str(e)[:80]})", file=sys.stderr)
-        return Adviser(None)
+        return cls(None)
 
 
 def build_lineup_deps(config: Config, providers: dict[str, object], store=None):
@@ -131,7 +132,10 @@ def build_lineup_deps(config: Config, providers: dict[str, object], store=None):
     nfl = providers.get("sleeper") or SleeperProvider(SleeperClient())
     trends = SleeperTrends(nfl)
     stats = SleeperStats()
+    from ffagent.llm.advise import LineupAdviser
+
     adviser = build_adviser(config, "waivers")
+    lineup_adviser = build_adviser(config, "lineup", LineupAdviser)
     deps = {}
     for plat, p in providers.items():
         default = ESPNProjections(p) if plat == "espn" else SleeperProjections()
@@ -140,7 +144,7 @@ def build_lineup_deps(config: Config, providers: dict[str, object], store=None):
         gateway = ProjectionGateway(default, expert, default_name=default_name)
         values = ValueGateway(default, expert, default_name=default_name)
         deps[plat] = LineupDeps(p, gateway, fetch_week, store=store, values=values, trends=trends, nfl=nfl,
-                                stats=stats, adviser=adviser)
+                                stats=stats, adviser=adviser, lineup_adviser=lineup_adviser, lineup_rules=config.lineup)
     return deps
 
 
@@ -218,8 +222,14 @@ def cmd_run_lineup(config: Config, args) -> int:
             print(f"\n== {ref.name} — week {week} — {s['team']}: lineup already optimal ({s['projected_after']} projected)")
             if s.get("sources"):
                 print(f"   {s['sources']}")
+            if s.get("mode"):
+                print(f"   {s['mode']}")
             for f in s.get("flags", []):
                 print(f"   ? {f}")
+            for c in s.get("close_calls", []):
+                print(f"   ~ close call: {c}")
+            for n in s.get("notes", []):
+                print(f"   📝 {n}")
             for line in s.get("pending", []):
                 print(f"   ! still to do from an earlier review: {line}")
             continue

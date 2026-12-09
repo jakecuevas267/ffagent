@@ -60,6 +60,16 @@ class WaiverConfig(BaseModel):
     stream_defense: bool = True  # propose the best available DEF every week
 
 
+class LineupConfig(BaseModel):
+    """Thresholds for the lineup judgment layer; the playbook explains them in words."""
+    judgment_margin: float = 2.0     # ppg: a swap below this is a close call for the manager, not a correction
+    underdog_margin: float = 15.0    # projected deficit at which floor-vs-ceiling flips to ceiling
+    lock_ranks: dict[str, int] = Field(default_factory=lambda: {"QB": 8, "RB": 15, "WR": 15, "TE": 5})  # ROS rank = lock
+    lock_max_gap: float = 4.0        # a lock does not bench a player who out-projects him by more than this,
+                                     # unless the lock's own projection is missing (0): then he starts regardless
+    top_te: int = 5                  # a TE outside this rank loses a flex spot to a WR/RB on a close call
+
+
 class TradeConfig(BaseModel):
     max_offers: int = 3
     two_for_one: bool = True
@@ -75,6 +85,7 @@ class Config(BaseModel):
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     waivers: WaiverConfig = Field(default_factory=WaiverConfig)
     trades: TradeConfig = Field(default_factory=TradeConfig)
+    lineup: LineupConfig = Field(default_factory=LineupConfig)
     data_dir: Path = Path("data")
     expert_cache_hours: float = 6.0  # expert projections are re-fetched at most this often
     playbook_dir: Path = Path("playbook")

@@ -212,3 +212,90 @@ class TradeAdviser:
             return TradeAdviseResult([], model=self.model, error=f"{type(e).__name__}: {e}"[:160])
         ok, rejected = validate_trades(out, {o["id"] for o in offers}, max_actions)
         return TradeAdviseResult(ok, out.watch, self.model, None, rejected)
+
+
+# --- Lineups ------------------------------------------------------------------------------------
+
+class LineupAdvice(BaseModel):
+    slot: str = Field(description="the slot of the close call, from the choices list")
+    start_id: str = Field(description="player id to start at that slot: one of the two ids in the choice")
+    principle: str = Field(description="the playbook principle applied, quoted or closely paraphrased")
+    rationale: str = Field(description="one or two sentences, citing the facts shown")
+
+
+class LineupAdviceOut(BaseModel):
+    decisions: list[LineupAdvice] = Field(default_factory=list, description="one per close call; omit a slot to keep the current starter")
+    notes: list[str] = Field(default_factory=list, description="anything else the manager should know before kickoff")
+
+
+LINEUP_SYSTEM = """You are a fantasy football manager's assistant. A deterministic layer has already set the
+projection-optimal lineup, forced the manager's locks in, and made every clear correction. What is left
+are close calls: at each listed slot, two players within a small projected margin. You decide them with
+the manager's own playbook. Rules:
+- For each choice pick exactly one of the two ids given; never invent players or slots.
+- Every decision names the playbook principle it applies. If no principle separates the two, keep the
+  current starter (omit the slot or pick current_id).
+- Use the facts shown: projections, recent points, snap share, targets, depth chart, ROS rank, injury,
+  the matchup mode (floor when favoured, ceiling only when far behind) and the rule notes already attached.
+- projection_optimal_lineup is what the projections would start, with who currently starts at each spot;
+  current_id in a close call is the current starter. Those differing is expected, not an error.
+- Respect the league format facts (superflex, flex count, scoring).
+Answer only with the structured output."""
+
+
+def validate_lineup(out: LineupAdviceOut, choices: dict[str, set[str]]) -> tuple[list[LineupAdvice], list[str]]:
+    """choices: slot -> the two legal ids. One decision per slot; unknown slots or ids are dropped."""
+    ok, rejected, seen = [], [], set()
+    for d in out.decisions:
+        if d.slot not in choices:
+            rejected.append(f"{d.slot}: not a close call"); continue
+        if d.start_id not in choices[d.slot]:
+            rejected.append(f"{d.slot}: {d.start_id} is not one of the two options"); continue
+        if d.slot in seen:
+            continue
+        seen.add(d.slot); ok.append(d)
+    return ok, rejected
+
+
+@dataclass
+class LineupAdviseResult:
+    decisions: list[LineupAdvice]
+    notes: list[str] = field(default_factory=list)
+    model: str = ""
+    error: str | None = None
+    rejected: list[str] = field(default_factory=list)
+
+
+class LineupAdviser:
+    def __init__(self, llm=None, model: str = "", playbook: str = ""):
+        self._llm, self.model, self.playbook = llm, model, playbook
+
+    @classmethod
+    def from_config(cls, model: str, playbook: str, temperature: float | None = None):
+        from langchain.chat_models import init_chat_model
+        kwargs = {} if temperature is None else {"temperature": temperature}
+        return cls(init_chat_model(model, **kwargs).with_structured_output(LineupAdviceOut, method="json_schema"), model, playbook)
+
+    @property
+    def enabled(self) -> bool:
+        return self._llm is not None
+
+    def advise(self, league: dict, lineup: list[dict], choices: list[dict], recent_decisions: list[dict]) -> LineupAdviseResult:
+        """lineup: the optimizer's picks per spot with who currently starts there; choices rows carry slot,
+        current_id, margin and both players' fact rows with rule notes."""
+        if not self.enabled:
+            return LineupAdviseResult([], error="advise node off")
+        legal = {c["slot"]: {c["projection_pick"]["id"], c["alternative"]["id"]} for c in choices}
+        user = {"league_format": league, "projection_optimal_lineup": lineup, "close_calls": choices,
+                "my_recent_decisions": recent_decisions}
+        msgs = [("system", LINEUP_SYSTEM + "\n\n# Manager's playbook\n" + (self.playbook or "(no playbook written yet)")),
+                ("human", "Decide the close calls in this week's lineup.\n\n" + json.dumps(user, indent=1, default=str))]
+        try:
+            out = self._llm.invoke(msgs)
+            if not isinstance(out, LineupAdviceOut):
+                out = LineupAdviceOut.model_validate(out)
+        except Exception as e:  # noqa: BLE001 - the deterministic lineup stands if the model fails
+            log.warning("lineup advise failed: %s", e)
+            return LineupAdviseResult([], model=self.model, error=f"{type(e).__name__}: {e}"[:160])
+        ok, rejected = validate_lineup(out, legal)
+        return LineupAdviseResult(ok, out.notes, self.model, None, rejected)

@@ -10,6 +10,19 @@ from ffagent.sources.projections import score
 
 STATS = "https://api.sleeper.app/v1/stats/nfl/regular/{season}/{week}"
 
+# Leagues whose platform scores for us (ESPN) carry a source-points key instead of Sleeper stat weights;
+# the weekly stats feed has the matching totals under these names.
+_PLATFORM_SCORED = {"fp_points_ppr": "pts_ppr", "fp_points_half": "pts_half_ppr", "fp_points": "pts_std"}
+
+
+def stats_scoring(scoring: dict[str, float]) -> dict[str, float]:
+    """The scoring table to apply to Sleeper's weekly stats: the league's own when it is in Sleeper's
+    stat namespace, else the matching pre-scored total (PPR / half / standard)."""
+    for k, stat in _PLATFORM_SCORED.items():
+        if k in scoring and not any(x in scoring for x in ("rec", "rush_yd", "pass_yd", "rec_yd")):
+            return {stat: 1.0}
+    return scoring
+
 
 @dataclass
 class Recent:
@@ -43,6 +56,7 @@ class SleeperStats:
         return self._cache[key]
 
     def recent(self, season: int, through_week: int, scoring: dict[str, float], window: int = 3) -> dict[str, Recent]:
+        scoring = stats_scoring(scoring)
         weeks = [w for w in range(through_week - window + 1, through_week + 1) if w >= 1]
         per: dict[str, list[tuple[float, dict]]] = {}
         for w in weeks:

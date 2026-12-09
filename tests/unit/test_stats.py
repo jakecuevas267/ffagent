@@ -37,3 +37,12 @@ def test_window_respects_week_one():
     s = FakeStats()
     s.recent(2026, 2, SCORING, window=3)
     assert s.calls == 2  # weeks 1 and 2 only
+
+
+def test_platform_scored_leagues_use_the_matching_pre_scored_total():
+    from ffagent.sources.stats import stats_scoring
+    assert stats_scoring({"espn_applied": 1.0, "fp_points_ppr": 1.0}) == {"pts_ppr": 1.0}
+    assert stats_scoring({"espn_applied": 1.0, "fp_points_half": 1.0}) == {"pts_half_ppr": 1.0}
+    assert stats_scoring({"espn_applied": 1.0, "fp_points": 1.0}) == {"pts_std": 1.0}
+    sleeper = {"rec": 1.0, "rec_yd": 0.1, "fp_points_ppr": 0.0}
+    assert stats_scoring(sleeper) is sleeper

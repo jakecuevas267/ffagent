@@ -21,3 +21,11 @@ schedule:
   waivers_lead_hours: 18
   lineup_lead_hours: 24
   inactives_lead_minutes: 75
+
+lineup:                  # the judgment layer's thresholds; playbook/lineup.md explains them in words
+  judgment_margin: 2.0   # ppg: a swap below this is a close call for you to decide, not a correction
+  underdog_margin: 15.0  # projected deficit at which the agent switches from floor to ceiling
+  lock_ranks: {QB: 8, RB: 15, WR: 15, TE: 5}   # expert ROS rank at or above = a lock: never a close call
+  lock_max_gap: 4.0      # a benched lock is forced in only within this many ppg of the starter he displaces
+                         # (or when his projection is missing); a lock is a stud, not a licence to bench a better projection
+  top_te: 5              # a TE outside this rank loses a flex spot to a WR/RB on a close call

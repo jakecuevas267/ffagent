@@ -22,6 +22,14 @@ def print_review(payload: dict, out=None, tz: ZoneInfo | None = None) -> None:
     print(f"   projected {s['projected_before']} → {s['projected_after']}  (first kickoff {loc(s['first_kickoff'])})", file=out)
     if s.get("sources"):
         print(f"   {s['sources']}", file=out)
+    if s.get("mode"):
+        print(f"   {s['mode']}", file=out)
+    if s.get("locks"):
+        print(f"   🔒 locks: {', '.join(s['locks'])}", file=out)
+    if s.get("advise"):
+        print(f"   {s['advise']}", file=out)
+    for n in s.get("notes", []):
+        print(f"   📝 {n}", file=out)
     for w in s.get("warnings", []):
         print(f"   ! {w}", file=out)
     for f in s.get("flags", []):

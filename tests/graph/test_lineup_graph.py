@@ -123,3 +123,97 @@ def test_locked_players_are_not_proposed(deps, ref):
     if props is not None:
         for p in props.value["proposals"]:
             assert p["payload"]["locks_at"] > late
+
+
+class FakeExpert:
+    """ros_ranks only: the values gateway's expert, enough to make a player a lock."""
+
+    def __init__(self, ranks):
+        self.ranks = ranks
+
+    def ros_ranks(self, ref):
+        return self.ranks
+
+
+class FakeValues:
+    def __init__(self, expert):
+        self.expert = expert
+
+
+class FakeLineupLLM:
+    def __init__(self, out):
+        self.out, self.messages = out, None
+
+    def invoke(self, messages):
+        self.messages = messages
+        return self.out
+
+
+def _props(out):
+    return out["__interrupt__"][0].value["proposals"]
+
+
+def test_close_calls_are_choices_not_corrections_without_the_llm(deps, ref):
+    out, _ = run(build_lineup_graph(deps, MemorySaver()), ref)
+    payload = out["__interrupt__"][0].value
+    names = {(p["payload"]["player_in_name"], p["payload"]["player_out_name"]) for p in _props(out)}
+    assert names == {("Bijan Robinson", "Christian McCaffrey"), ("Amon-Ra St. Brown", "Justin Jefferson")}  # > 2 ppg each
+    s = payload["summary"]
+    assert s["mode"].startswith("floor mode") and s["advise"] is None and s["locks"] == []
+    assert any(c.startswith("Jonathan Taylor over Christian McCaffrey at RB") and c.endswith("keep Jonathan Taylor") for c in s["close_calls"])
+
+
+def test_lock_forces_a_star_in_and_says_so(deps, ref):
+    from ffagent.domain.identity import PlayerIndex
+    idx = PlayerIndex(deps.provider.players())
+    cmc = next(p for p in idx if p.name == "Christian McCaffrey")
+    deps.values = FakeValues(FakeExpert({cmc.id: 2}))  # ROS RB#2: a lock; Bijan is 6.4 ahead but takes the other RB spot
+    out, _ = run(build_lineup_graph(deps, MemorySaver()), ref)
+    payload = out["__interrupt__"][0].value
+    assert payload["summary"]["locks"] == ["Christian McCaffrey (ROS RB#2)"]
+    ins = {p["payload"]["player_in_name"] for p in _props(out)}
+    outs = {p["payload"]["player_out_name"] for p in _props(out)}
+    assert "Christian McCaffrey" not in outs and "Bijan Robinson" in ins
+    assert not any(c.startswith("Jonathan Taylor over Christian McCaffrey") for c in payload["summary"]["close_calls"])
+
+
+def test_llm_decides_a_close_call_against_the_projection(deps, ref):
+    from ffagent.domain.identity import PlayerIndex
+    from ffagent.llm.advise import LineupAdvice, LineupAdviceOut, LineupAdviser
+    idx = PlayerIndex(deps.provider.players())
+    cmc = next(p for p in idx if p.name == "Christian McCaffrey").id
+    llm = FakeLineupLLM(LineupAdviceOut(decisions=[LineupAdvice(slot="RB1", start_id=cmc, principle="I ride my hot hand",
+                                                                 rationale="McCaffrey has the role this week")],
+                                        notes=["Taylor is a late-slate game"]))
+    deps.lineup_adviser = LineupAdviser(llm, "fake-model", playbook="- I ride my hot hand")
+    out, cfg = run(build_lineup_graph(deps, MemorySaver()), ref)
+    payload = out["__interrupt__"][0].value
+    judged = [p for p in _props(out) if p["payload"].get("judgment")]
+    assert len(judged) == 1 and judged[0]["payload"]["slot"] == "RB" and judged[0]["payload"]["slot_label"] == "RB1"
+    assert judged[0]["payload"]["player_in_name"] == "Christian McCaffrey"
+    assert judged[0]["payload"]["player_out_name"] == "Jonathan Taylor" and judged[0]["rationale"].endswith("[I ride my hot hand]")
+    assert judged[0]["rationale"].startswith("Start Christian McCaffrey at RB1 over Jonathan Taylor: ")
+    assert "close call: 1.8 ppg apart" in judged[0]["evidence"]
+    s = payload["summary"]
+    assert s["advise"] == "advise: fake-model decided 1 of 2 close calls" and s["notes"] == ["Taylor is a late-slate game"]
+    system, human = llm.messages
+    assert "I ride my hot hand" in system[1] and '"close_calls"' in human[1] and '"matchup_mode": "floor"' in human[1]
+    assert '"currently_starting": "Christian McCaffrey"' in human[1]  # the optimizer's lineup is labelled against the real one
+    # approving it puts the swap on the checklist like any other move
+    graph = build_lineup_graph(deps, MemorySaver())
+    out, cfg = run(graph, ref)
+    final = graph.invoke(Command(resume=[{"action_id": p["id"], "verdict": "approved"} for p in _props(out)]), cfg)
+    assert "RB1: start Christian McCaffrey (bench Jonathan Taylor)" in final["checklist"]
+
+
+def test_llm_failure_falls_back_to_the_rules(deps, ref):
+    from ffagent.llm.advise import LineupAdviser
+
+    class Boom:
+        def invoke(self, messages):
+            raise RuntimeError("rate limited")
+    deps.lineup_adviser = LineupAdviser(Boom(), "m")
+    out, _ = run(build_lineup_graph(deps, MemorySaver()), ref)
+    s = out["__interrupt__"][0].value["summary"]
+    assert s["advise"].startswith("advise: RuntimeError: rate limited; rules decide")
+    assert not any(p["payload"].get("judgment") for p in _props(out))

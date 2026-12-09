@@ -18,6 +18,8 @@ class Candidate:
     available: bool = True            # False: bye, out, IR, no game
     locked: bool = False              # game already started: cannot move in or out
     reason: str | None = None         # why unavailable / flagged
+    must_start: bool = False          # playbook lock: starts whenever available, whatever the projection
+    recent: object | None = None      # ffagent.sources.stats.Recent, when known (judgment facts)
 
     @property
     def is_current_starter(self) -> bool:
@@ -84,8 +86,10 @@ def optimize_lineup(slots: list[Slot], candidates: list[Candidate], close_margin
                 raise ValueError(f"{c.player.id} is locked in slot {slots[i]} but not eligible for it")
             fixed[i] = c
 
+    # Locks go first in the greedy order, so they are chosen whenever a slot can take them; the rest of
+    # the lineup is then optimal given those picks.
     pool = sorted((c for c in candidates if c.available and not c.locked and c.player.id not in
-                   {f.player.id for f in fixed.values()}), key=lambda c: (-c.points, c.player.id))
+                   {f.player.id for f in fixed.values()}), key=lambda c: (not c.must_start, -c.points, c.player.id))
     chosen: list[Candidate] = []
     for c in pool:
         if _match(chosen + [c], slots, fixed) is not None:

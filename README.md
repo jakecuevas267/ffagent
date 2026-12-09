@@ -80,6 +80,8 @@ MIT. See [LICENSE](LICENSE).
 
 Copy `playbook/*.example.md` to `playbook/<name>.md` and write your own rules and annotated
 decisions in plain language. The advise node reads them before ranking candidates and cites the
-principle it applied in each rationale. Rules refer to league *formats* (dynasty, superflex, FAAB,
+principle it applied in each rationale. For lineups, the optimizer makes the clear corrections and the
+node decides only the close calls (within `lineup.judgment_margin` ppg) with your playbook; your locks,
+floor-vs-ceiling threshold and tight-end rule are numbers in `ffagent.yaml` (`lineup:`) with the words here. Rules refer to league *formats* (dynasty, superflex, FAAB,
 scoring), which the agent discovers from the platform, never to a specific league, so a playbook
 works for anyone's leagues. Your own playbook files are git-ignored; only the templates ship.

@@ -21,7 +21,7 @@ safer than a file, and is open source so anyone with a Sleeper or ESPN league ca
 | ESPN provider | Done |
 | NFL schedule: kickoffs, byes, locks, slates | Done |
 | Projections | Sleeper feed for Sleeper leagues; ESPN's own for ESPN leagues |
-| Slice 1 — lineup (Thursday lock) | Done, used live on all 6 leagues |
+| Slice 1 — lineup (Thursday lock) | Done, used live on all 6 leagues; judgment layer + advise node added 12/9 |
 | Slice 2 — injury start/sit + IR housekeeping | Done, committed; first real game-day use Sun 10/11 |
 | Slice 3 — waivers (Tuesday) | Built; first live use Tue 10/13 |
 | Slice 4 — trade targets | Built (advise-first); live-checked 10/19 |
@@ -198,7 +198,13 @@ passing it.
 - [x] Deterministic playbook rules for waivers (holds, potential, construction, swaps, flags, backfields, need), tested from the manager's cases (10/14).
 - [x] `advise` node for waivers: playbook + candidate set with facts + league profile + recent decisions in;
       structured, validated proposals with a named principle per rationale out (10/14).
-- [ ] Same node for lineups (slice 1) once `playbook/lineup.md` has content.
+- [x] Same node for lineups (slice 1): locks, close calls vs corrections, floor/ceiling from the matchup, coded
+      rules (TE at flex, QB1, committee backs, hot streaks) and the LLM deciding close calls with `playbook/lineup.md` (12/9).
+- [ ] Lineup judgment gaps the playbook names but the agent cannot see yet: team offense quality (compute team
+      points per game from weekly stats), QB-injury cascade onto his receivers (depth-chart QB1 change week to
+      week), opponent defense vs position and Vegas lines (source TBD), practice reports (expert news endpoint).
+- [ ] Anthropic key in SSM returned 401 on 12/9: rotate it (`ffagent secrets set ANTHROPIC_API_KEY`) and re-run
+      `run lineup --dry-run` to see the node decide real close calls.
 - [x] Trades advise node with `playbook/trades.md` (10/19).
 - [x] Recent performance facts (last 3 weeks points, snap share, targets) from Sleeper weekly stats.
 - [ ] Playbook rules are format-conditional (discovered attributes), never league-specific; personal
