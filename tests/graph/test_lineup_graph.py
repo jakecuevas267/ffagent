@@ -217,3 +217,17 @@ def test_llm_failure_falls_back_to_the_rules(deps, ref):
     s = out["__interrupt__"][0].value["summary"]
     assert s["advise"].startswith("advise: RuntimeError: rate limited; rules decide")
     assert not any(p["payload"].get("judgment") for p in _props(out))
+
+
+def test_qb1_is_the_best_ranked_qb_not_whoever_is_in_the_slot(deps, ref):
+    from ffagent.analysis.lineup import Candidate
+    from ffagent.domain.identity import PlayerIndex
+    from ffagent.domain.models import Slot
+    from ffagent.graphs.lineup import my_qb1
+    idx = PlayerIndex(deps.provider.players())
+    allen = next(p for p in idx if p.name == "Josh Allen")
+    mahomes = next(p for p in idx if p.name == "Patrick Mahomes")
+    cands = [Candidate(player=mahomes, points=18.0, current_slot=Slot.QB), Candidate(player=allen, points=17.0, current_slot=Slot.BN)]
+    assert my_qb1(cands) == mahomes.id          # no ranks: the slot decides
+    allen.ros_pos_rank, mahomes.ros_pos_rank = 2, 9
+    assert my_qb1(cands) == allen.id            # ranks: the established QB1, even from the bench

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev,keyring,ssm]"
+      - run: pip install -e ".[dev,keyring,ssm,anthropic]"
       - run: ruff check ffagent tests
       - run: pytest -q
       - name: demo mode (no credentials)

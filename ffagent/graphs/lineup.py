@@ -134,6 +134,16 @@ def pending_verification(deps: LineupDeps, ref: LeagueRef, week: int, team, inde
     return [p.get("step") or f"{p['slot']}: start {p['player_in_name']}" for p in verify_lineup(approved, starters)]
 
 
+def my_qb1(cands) -> str | None:
+    """The manager's QB1: the best-ranked of his QBs by expert ROS rank, else whoever starts at QB now.
+    The rule is about the established starter, not about who happens to be in the slot this week."""
+    qbs = [c for c in cands if c.player.position is Position.QB and c.current_slot not in (Slot.IR, Slot.TAXI)]
+    ranked = [c for c in qbs if c.player.ros_pos_rank is not None]
+    if ranked:
+        return min(ranked, key=lambda c: c.player.ros_pos_rank).player.id
+    return next((c.player.id for c in qbs if c.current_slot is Slot.QB), None)
+
+
 def opponent_context(deps: LineupDeps, ref: LeagueRef, week: int, settings, projections: dict) -> tuple[float | None, str | None]:
     """The opponent's projected total from his current starters, under this league's scoring."""
     try:
@@ -207,7 +217,7 @@ def judge(deps: LineupDeps, ref: LeagueRef, week: int, settings, team, index, ca
     choices = choices_from(result, cands, settings.starting_slots, close, rules.judgment_margin)
     opp_proj, opp_name = opponent_context(deps, ref, week, settings, projections)
     mode, edge = matchup_mode(result.projected_after, opp_proj, rules.underdog_margin)
-    qb1 = next((c.player.id for c in cands if c.current_slot is Slot.QB), None)
+    qb1 = my_qb1(cands)
     for ch in choices:
         annotate(ch, mode, qb1, rules.top_te)
 

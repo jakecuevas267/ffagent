@@ -27,7 +27,7 @@ workflow, and set `ANTHROPIC_API_KEY` to watch the advise node apply the example
 ## Setup
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+python3 -m venv .venv && .venv/bin/pip install -e ".[dev,anthropic]"
 cp ffagent.example.yaml ffagent.yaml   # add your leagues
 cp .env.example .env                   # ESPN cookies, LLM key, optional FantasyAPISource key
 ```

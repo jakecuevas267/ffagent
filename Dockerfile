@@ -9,7 +9,7 @@ COPY ffagent ./ffagent
 COPY playbook ./playbook
 COPY docs ./docs
 COPY tests ./tests
-RUN pip install --no-cache-dir ".[keyring,ssm]" && chown -R app:app /app
+RUN pip install --no-cache-dir ".[keyring,ssm,anthropic]" && chown -R app:app /app
 
 USER app
 ENV FFAGENT_FIXTURES=/app/tests/fixtures
