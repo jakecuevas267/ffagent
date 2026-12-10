@@ -1,0 +1,23 @@
+#!/bin/bash
+# Amazon Linux 2023 first boot: Docker plus an `ffagent` wrapper around the published image.
+set -euo pipefail
+dnf install -y docker
+systemctl enable --now docker
+usermod -aG docker ec2-user || true
+mkdir -p /opt/ffagent/data
+chown -R 1000:1000 /opt/ffagent
+
+cat > /usr/local/bin/ffagent <<'WRAP'
+#!/bin/bash
+# ffagent in its container. Credentials come from the instance role (IMDSv2, hop limit 2);
+# config and playbooks from the bundle bucket; state persists in /opt/ffagent/data.
+exec docker run --rm -it \
+  -v /opt/ffagent/data:/app/data \
+  -e FFAGENT_SECRETS=ssm,env \
+  -e FFAGENT_SSM_REGION=${region} \
+  -e AWS_REGION=${region} \
+  -e FFAGENT_BUNDLE=${bundle_uri} \
+  ${image} "$@"
+WRAP
+chmod +x /usr/local/bin/ffagent
+docker pull ${image}

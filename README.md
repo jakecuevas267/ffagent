@@ -65,6 +65,12 @@ workflow runs on the deterministic rules alone.
 Reviews are remembered per league and week in `data/ffagent.sqlite`, so re-running shows the
 checklist you already approved instead of asking again.
 
+## Deploy
+
+`docker compose run ffagent ...` is the laptop story. For a host that is always on, or scheduled
+weekly runs with roles instead of keys, `deploy/terraform` has an EC2 target, an ECS Fargate target, and
+a GitHub OIDC role for key-free deploys; CI publishes the image to GHCR. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Tests
 
 ```bash

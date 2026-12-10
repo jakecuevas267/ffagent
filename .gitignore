@@ -13,3 +13,8 @@ ffagent.yaml
 playbook/*.md
 !playbook/*.example.md
 *-review.txt
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.example.tfvars

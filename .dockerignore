@@ -12,3 +12,4 @@ __pycache__
 *.egg-info
 waivers-review.txt
 lineup-review.txt
+deploy

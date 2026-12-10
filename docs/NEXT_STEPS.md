@@ -122,14 +122,22 @@ workflow run in under a minute.
 - [x] README: one-command demo; venv documented as the dev path.
 
 ### Phase A2 — Deployment module (the production story)
-Infrastructure as code for the two targets, same image:
-- [ ] EC2: small instance with an instance role (read `/ffagent/*`), compose on boot, for the
-      maintainer's own daily use. Cheapest, no redesign.
-- [ ] ECS Fargate: EventBridge-scheduled tasks for the weekly workflows, a small service for the UI
-      and game-day watch, task role instead of keys, logs to CloudWatch, state on EFS (or a managed
-      database once Phase B needs it). Terraform (or CDK) module checked in, reviewable as a file.
-- [ ] GitHub Actions → role via OIDC for CI deploys; no stored cloud keys anywhere.
-- [ ] After either is live, delete the `ffagent` IAM user's access key: roles are the only path.
+Infrastructure as code for the two targets, same image. Written and validated 12/9 (`deploy/terraform`,
+[docs/DEPLOY.md](DEPLOY.md)); nothing applied yet.
+- [x] Config bundle: `ffagent.yaml` + playbooks in a private versioned bucket, fetched at startup when
+      `FFAGENT_BUNDLE` is set (`ffagent/bundle.py`; only those two kinds of file are accepted).
+- [x] EC2: small instance (t4g.micro) with an instance role (read `/ffagent/*` + the bundle), Docker and an
+      `ffagent` wrapper on first boot, Session Manager only (no SSH, no inbound). For the maintainer's daily use.
+- [x] ECS Fargate: cluster, task definition with the task role instead of keys, EFS for `/app/data`, CloudWatch
+      Logs, EventBridge Scheduler rules per workflow (`--dry-run` reports until approvals have a surface), a
+      desired-count-0 service slot for the UI.
+- [x] Image published to GHCR (amd64 + arm64) by CI on green `main`; `deploy` workflow assumes a GitHub OIDC
+      role (`deploy/terraform/github_oidc`) scoped to one cluster; inert until repository variables are set.
+- [x] CI validates every Terraform root (`tofu fmt -check`, `init -backend=false`, `validate`).
+- [ ] Apply: bundle → ec2 (or fargate) → github_oidc, in the maintainer's account; first live run from the host.
+- [ ] After a role-based host works, delete the `ffagent` IAM user's access key: roles are the only path.
+- [ ] Later: remote Terraform state (S3 backend) once more than one person applies; a managed database
+      instead of SQLite-on-EFS once Phase B needs concurrent writers.
 
 ### Phase B — UI to trigger everything
 A local web UI (served from the container) that replaces the terminal as the review surface:
@@ -266,11 +274,11 @@ exists today; the rest is scheduled.
 | Deterministic layer vs model layer, with the model constrained | Have (rules + candidate sets + validated structured output) |
 | Provider-agnostic LLM, graceful degradation when the model fails or is absent | Have |
 | User-owned behaviour (playbooks) and few-shot from the user's own decisions | Have |
-| Secrets handled properly (resolver, least privilege, no keys in repo, roles on hosts) | Have; roles in Phase A2 |
+| Secrets handled properly (resolver, least privilege, no keys in repo, roles on hosts) | Have (roles in the deploy module) |
 | Tests: unit, provider contracts on recorded fixtures, graph tests with fakes, opt-in live | Have (300+) |
 | CI running them | Have (GitHub Actions) |
 | Containerized, reproducible environment | Have |
-| Infrastructure as code | Phase A2 |
+| Infrastructure as code | Have (Terraform: bundle, EC2, Fargate, GitHub OIDC; validated in CI) |
 | **Evals**: deterministic, hindsight, LLM-as-judge, gating merges | Phase C (the biggest differentiator) |
 | Observability: structured logs, tracing of graph runs and model calls, token/cost per run | **Missing** — add LangSmith or OpenTelemetry tracing and a per-run cost line |
 | Snapshot/replay of real runs for debugging and evals | Phase C (recorder); start it earlier if cheap |

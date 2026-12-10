@@ -68,6 +68,8 @@ ffagent secrets check --probe
 ```
 
 The one credential left on the machine is the AWS access key, which can only read five parameters.
+On a host (EC2 or Fargate, see [DEPLOY.md](DEPLOY.md)) even that goes away: the instance or task role
+carries the same read-only policy (`deploy/terraform/modules/ffagent_access`) and nothing is stored.
 
 ## Rotation
 

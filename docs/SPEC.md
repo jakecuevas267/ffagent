@@ -296,7 +296,7 @@ Built as vertical slices, in the order the features are used during a week. Each
 - **M7 ESPN provider.** *Done 2026-10-08:* settings, teams, lineups, free agents, matchups and ESPN's own league-scored weekly projections, from recorded (scrubbed) fixtures of two real leagues. Transactions view still TODO. Each later slice is checked on both platforms.
 - **Phase 0 Credentials.** `SecretsProvider` with env, OS keyring and AWS SSM Parameter Store (SecureString, standard tier, free) backends; `ffagent secrets set/check`; no secret read bypasses it. *Done 2026-10-19: SSM in use.*
 - **Phase A Docker + demo mode.** Containerized CLI, compose with `data/` volume; `ffagent demo` runs every workflow on recorded fixtures with no credentials; CI runs lint, tests, image build and the demo. *Done 2026-10-19.*
-- **Phase A2 Deployment module.** IaC for EC2 (personal) and ECS Fargate (production story) with roles instead of keys.
+- **Phase A2 Deployment module.** IaC for EC2 (personal) and ECS Fargate (production story) with roles instead of keys. *Written and CI-validated 2026-12-09; apply pending.*
 - **Phase B UI.** Local web UI over the same graphs: trigger workflows, review proposals, history, settings. Replaces the CLI as the review surface; Discord deep-links into it.
 - **Phase B2 Matchup dashboard.** Every league's live matchup on one screen: live score, points to come, computed win probability with swing players, standings. Shares the opponent-context math with the lineup advise node.
 - **Phase C Evals (last, largest).** Snapshot recorder, deterministic evaluators, hindsight replays against actual results, LLM-as-judge rubrics, one-command harness that gates merges. See NEXT_STEPS.md for the full list.
@@ -310,6 +310,7 @@ Built as vertical slices, in the order the features are used during a week. Each
 
 ## 11. Decisions log
 
+- 2026-12-09: Phase A2 written as four Terraform roots (bundle, ec2, fargate, github_oidc) plus a shared least-privilege module. Config and playbooks reach cloud hosts as an S3 "bundle" the app fetches at startup (`FFAGENT_BUNDLE`), accepting only `ffagent.yaml` and `playbook/*.md`. The image is published to GHCR by CI, so no registry or cloud key is needed to pull it. Scheduled Fargate runs are `--dry-run` reports until Phase B gives approvals a surface.
 - 2026-12-09: Slice 1 gains its judgment layer and advise node. The manager's thresholds (close call 2 ppg; locks QB8/RB15/WR15/TE5 within 4 ppg; floor by default, ceiling at 15+ behind; WR/RB over non-top-5 TE at flex) came from his annotated 2026 lineups (28 deviations from projection-optimal, weeks 1–13) and live in config, with the words in `playbook/lineup.md`. Close calls are presented as choices, never as corrections.
 - 2026-10-19: The project doubles as a portfolio submission: Phase A gains a credential-free demo mode, Phase A2 an IaC deployment module (EC2 for personal use, Fargate as the production story), and a submission-readiness audit in NEXT_STEPS tracks observability, retries, docs, CI/type checks and evals.
 - 2026-10-19: Slice 5 (`ffagent run audit`) built: bye / Out / IR / suspended / Doubtful starters and empty slots for every team, fixable vs locked, bench fix by value, friendly notice per manager; approved notices not repeated without a new issue; `--include-me`. Covers commissioner-only leagues.

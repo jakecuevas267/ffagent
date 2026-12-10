@@ -651,6 +651,14 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["FFAGENT_NO_LLM"] = "1"
     if args.cmd == "demo":
         return cmd_demo(args)
+    if os.environ.get("FFAGENT_BUNDLE"):   # cloud hosts: config and playbooks come from S3, next to --config
+        from ffagent import bundle
+        try:
+            got = bundle.sync_from_env(Path(args.config).parent)
+            print(f"bundle: {len(got or [])} files from {os.environ['FFAGENT_BUNDLE']}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - no bundle means no config: say why and stop
+            print(f"bundle: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr)
+            return 2
     try:
         config = load_config(args.config)
     except FileNotFoundError:

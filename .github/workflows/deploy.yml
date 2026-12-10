@@ -1,0 +1,36 @@
+# Deploy after a green main: assume the OIDC role from deploy/terraform/github_oidc and roll the
+# Fargate service (scheduled tasks pick up :latest on their next run by themselves).
+# Needs repository variables AWS_DEPLOY_ROLE_ARN, AWS_REGION, ECS_CLUSTER and (optional) ECS_SERVICE.
+# With no AWS_DEPLOY_ROLE_ARN set, nothing runs: forks and fresh clones deploy nowhere.
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  fargate:
+    if: ${{ vars.AWS_DEPLOY_ROLE_ARN != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: roll the service to the new image
+        env:
+          CLUSTER: ${{ vars.ECS_CLUSTER }}
+          SERVICE: ${{ vars.ECS_SERVICE }}
+        run: |
+          aws ecs describe-clusters --clusters "$CLUSTER" --query 'clusters[0].status' --output text
+          if [ -n "$SERVICE" ]; then
+            aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment --query 'service.deployments[0].status' --output text
+          else
+            echo "no ECS_SERVICE variable: scheduled tasks pull :latest on their next run"
+          fi
